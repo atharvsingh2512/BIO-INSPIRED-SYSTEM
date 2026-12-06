@@ -1,0 +1,125 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Generator cost coefficients
+a = np.array([0.00375, 0.0175, 0.0625])
+b = np.array([2.00, 1.75, 1.00])
+c = np.array([0.0, 0.0, 0.0])
+
+# Generator power limits
+Pmin = np.array([50, 20, 15])
+Pmax = np.array([200, 150, 100])
+
+# Required electricity demand
+demand = 250
+
+# Fitness function
+def fitness(position):
+
+    P = np.clip(position, Pmin, Pmax)
+
+    for _ in range(10):
+        mismatch = demand - np.sum(P)
+
+        if abs(mismatch) < 1e-8:
+            break
+
+        room = Pmax - P if mismatch > 0 else P - Pmin
+        total_room = np.sum(room)
+
+        if total_room <= 1e-12:
+            break
+
+        P += mismatch * room / total_room
+        P = np.clip(P, Pmin, Pmax)
+
+    mismatch = demand - np.sum(P)
+
+    cost = np.sum(a*P**2 + b*P + c)
+
+    return cost + 1e5*mismatch**2, P, cost
+
+
+# Grey Wolf Optimization
+def GWO():
+
+    wolves = np.random.uniform(
+        Pmin, Pmax, (30, 3)
+    )
+
+    convergence = []
+
+    for t in range(150):
+
+        scores = np.array([
+            fitness(w)[0] for w in wolves
+        ])
+
+        order = np.argsort(scores)
+
+        alpha = wolves[order[0]].copy()
+        beta = wolves[order[1]].copy()
+        delta = wolves[order[2]].copy()
+
+        convergence.append(fitness(alpha)[2])
+
+        A_scale = 2 - 2*t/149
+
+        new_wolves = np.empty_like(wolves)
+
+        for i, wolf in enumerate(wolves):
+
+            candidates = []
+
+            for leader in [alpha, beta, delta]:
+
+                r1, r2 = np.random.rand(2)
+
+                A = 2*A_scale*r1 - A_scale
+                C = 2*r2
+
+                D = abs(C*leader - wolf)
+
+                X = leader - A*D
+
+                candidates.append(X)
+
+            new_wolves[i] = np.mean(
+                candidates, axis=0
+            )
+
+        wolves = np.clip(
+            new_wolves, Pmin, Pmax
+        )
+
+    best = min(wolves, key=lambda w: fitness(w)[0])
+
+    _, best_P, best_cost = fitness(best)
+
+    return best_P, best_cost, convergence
+
+
+# Execute GWO
+best_P, best_cost, convergence = GWO()
+
+print("Optimal Power Generation:")
+for i, p in enumerate(best_P):
+    print("Generator", i+1, ":", round(p, 3), "MW")
+
+print("Total Generation:", round(sum(best_P), 3), "MW")
+
+print("Minimum Generation Cost:",
+      round(best_cost, 3), "cost units/hour")
+
+
+# Plot convergence graph
+plt.plot(convergence, linewidth=2)
+
+plt.xlabel("Iterations")
+plt.ylabel("Generation Cost")
+
+plt.title("GWO Electricity Cost Optimization")
+
+plt.grid()
+
+plt.show()
