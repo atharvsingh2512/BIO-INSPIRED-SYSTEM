@@ -1,0 +1,178 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Delivery locations
+names = ["Depot", "A", "B", "C", "D", "E", "F"]
+
+coords = np.array([
+    [0, 0], [2, 4], [5, 5],
+    [8, 3.5], [7, -1], [3.5, -3], [-1, -2]
+])
+
+n = len(names)
+
+# Calculate distance between locations
+dist = np.linalg.norm(
+    coords[:, None] - coords[None, :], axis=2
+)
+
+np.fill_diagonal(dist, 0)
+
+# ACO Algorithm
+def aco(cost):
+    ants = 35
+    iterations = 100
+
+    alpha = 1
+    beta = 3
+    evaporation = 0.45
+
+    pheromone = np.ones((n, n))
+
+    best_route = None
+    best_distance = float("inf")
+    history = []
+
+    for iteration in range(iterations):
+
+        for ant in range(ants):
+
+            route = [0]
+            unvisited = set(range(1, n))
+
+            while unvisited:
+                current = route[-1]
+
+                choices = np.array(sorted(unvisited))
+
+                probability = (
+                    pheromone[current, choices] ** alpha
+                    * (1 / cost[current, choices]) ** beta
+                )
+
+                probability = probability / probability.sum()
+
+                next_city = np.random.choice(
+                    choices, p=probability
+                )
+
+                route.append(int(next_city))
+                unvisited.remove(int(next_city))
+
+            route.append(0)
+
+            distance = sum(
+                cost[route[i], route[i+1]]
+                for i in range(len(route)-1)
+            )
+
+            if distance < best_distance:
+                best_distance = distance
+                best_route = route.copy()
+
+            # Update pheromone
+            for i in range(len(route)-1):
+                a = route[i]
+                b = route[i+1]
+
+                pheromone[a, b] += 100 / distance
+                pheromone[b, a] += 100 / distance
+
+        pheromone *= (1 - evaporation)
+
+        history.append(best_distance)
+
+    return best_route, best_distance, history
+
+
+# Initial route
+np.random.seed(7)
+
+route1, distance1, history1 = aco(dist.copy())
+
+# Simulate traffic congestion
+new_dist = dist.copy()
+
+new_dist[2, 3] *= 2.8
+new_dist[3, 2] *= 2.8
+
+new_dist[3, 4] *= 2.2
+new_dist[4, 3] *= 2.2
+
+# Recalculate route after traffic changes
+route2, distance2, history2 = aco(new_dist)
+
+# Display routes
+fig, axes = plt.subplots(1, 2, figsize=(13, 6))
+
+routes = [route1, route2]
+titles = ["Initial Delivery Route",
+          "Route After Traffic Update"]
+
+for ax, route, title in zip(axes, routes, titles):
+
+    # Draw delivery network
+    for i in range(n):
+        for j in range(i+1, n):
+            ax.plot(
+                [coords[i, 0], coords[j, 0]],
+                [coords[i, 1], coords[j, 1]],
+                color="lightgray"
+            )
+
+    # Draw optimized route
+    for i in range(len(route)-1):
+
+        a = route[i]
+        b = route[i+1]
+
+        ax.annotate(
+            "",
+            xy=coords[b],
+            xytext=coords[a],
+            arrowprops=dict(
+                arrowstyle="->",
+                color="blue",
+                lw=2.5
+            )
+        )
+
+    ax.scatter(coords[1:, 0], coords[1:, 1],
+               color="orange", s=100)
+
+    ax.scatter(coords[0, 0], coords[0, 1],
+               color="green", s=180, marker="s")
+
+    for i, name in enumerate(names):
+        ax.text(
+            coords[i, 0] + 0.15,
+            coords[i, 1] + 0.15,
+            name
+        )
+
+    ax.set_title(title)
+    ax.set_xlabel("X Coordinate")
+    ax.set_ylabel("Y Coordinate")
+    ax.grid()
+
+plt.suptitle(
+    "ACO Dynamic Vehicle Routing and Logistics"
+)
+
+plt.tight_layout()
+
+# Save output image
+plt.savefig("ACO_Routing_Output.png", dpi=150)
+
+plt.show()
+
+# Print results
+print("Initial Route:", " -> ".join(names[i] for i in route1))
+print("Initial Cost:", round(distance1, 2))
+
+print("Updated Route:", " -> ".join(names[i] for i in route2))
+print("Updated Cost:", round(distance2, 2))
+
+print("Traffic congestion detected!")
+print("ACO Route Optimization Completed")
