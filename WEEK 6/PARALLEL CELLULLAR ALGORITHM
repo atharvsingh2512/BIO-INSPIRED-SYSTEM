@@ -1,0 +1,95 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Forest size
+N = 80
+steps = 60
+
+# Create forest
+np.random.seed(12)
+forest = (np.random.rand(N, N) < 0.7).astype(int)
+
+# States:
+# 0 = Empty
+# 1 = Healthy tree
+# 2 = Burning tree
+# 3 = Burnt tree
+
+# Start fire from left side
+forest[:, 0][forest[:, 0] == 1] = 2
+
+# Count burning neighbours
+def count_neighbors(grid):
+
+    fire = (grid == 2).astype(int)
+    total = np.zeros_like(fire)
+
+    for i in [-1, 0, 1]:
+        for j in [-1, 0, 1]:
+
+            if i == 0 and j == 0:
+                continue
+
+            total += np.roll(
+                np.roll(fire, i, axis=0),
+                j, axis=1
+            )
+
+    return total
+
+
+# Parallel cellular update
+def update(grid):
+
+    new_grid = grid.copy()
+
+    neighbors = count_neighbors(grid)
+
+    # Burning trees become burnt
+    new_grid[grid == 2] = 3
+
+    # Fire spreads to healthy trees
+    spread = (grid == 1) & (neighbors > 0)
+
+    new_grid[spread] = 2
+
+    return new_grid
+
+
+# Simulation
+healthy = []
+burning = []
+burnt = []
+
+for t in range(steps + 1):
+
+    healthy.append(np.sum(forest == 1))
+    burning.append(np.sum(forest == 2))
+    burnt.append(np.sum(forest == 3))
+
+    forest = update(forest)
+
+
+# Display results
+print("Simulation Completed")
+print("Healthy Trees:", healthy[-1])
+print("Burning Trees:", burning[-1])
+print("Burnt Trees:", burnt[-1])
+
+
+# Generate graph
+plt.figure(figsize=(9, 5))
+
+plt.plot(healthy, label="Healthy Trees")
+plt.plot(burning, label="Burning Trees")
+plt.plot(burnt, label="Burnt Trees")
+
+plt.xlabel("Time Steps")
+plt.ylabel("Number of Cells")
+
+plt.title("Forest Fire Simulation using PCA")
+
+plt.legend()
+plt.grid()
+
+plt.show()
