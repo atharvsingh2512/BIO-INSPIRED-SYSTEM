@@ -1,0 +1,116 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+from skimage import data, color
+
+# Load grayscale image
+img = data.camera()
+
+# Convert image to grayscale
+gray = img.astype(np.uint8)
+
+# Fitness function
+def fitness(threshold):
+    t = int(threshold)
+
+    background = gray[gray <= t]
+    foreground = gray[gray > t]
+
+    if len(background) == 0 or len(foreground) == 0:
+        return 0
+
+    w1 = len(background) / gray.size
+    w2 = len(foreground) / gray.size
+
+    m1 = np.mean(background)
+    m2 = np.mean(foreground)
+
+    return w1 * w2 * (m1 - m2) ** 2
+
+# PSO parameters
+particles = 20
+iterations = 50
+w = 0.7
+c1 = 1.5
+c2 = 1.5
+
+# Initialize particles
+position = np.random.randint(0, 256, particles).astype(float)
+velocity = np.zeros(particles)
+
+pbest = position.copy()
+pbest_score = np.array([fitness(x) for x in position])
+
+gbest_index = np.argmax(pbest_score)
+gbest = pbest[gbest_index]
+gbest_score = pbest_score[gbest_index]
+
+history = []
+
+# PSO algorithm
+for i in range(iterations):
+
+    for j in range(particles):
+
+        r1 = np.random.random()
+        r2 = np.random.random()
+
+        velocity[j] = (
+            w * velocity[j]
+            + c1 * r1 * (pbest[j] - position[j])
+            + c2 * r2 * (gbest - position[j])
+        )
+
+        position[j] = np.clip(
+            position[j] + velocity[j], 0, 255
+        )
+
+        score = fitness(position[j])
+
+        if score > pbest_score[j]:
+            pbest[j] = position[j]
+            pbest_score[j] = score
+
+    gbest_index = np.argmax(pbest_score)
+
+    if pbest_score[gbest_index] > gbest_score:
+        gbest = pbest[gbest_index]
+        gbest_score = pbest_score[gbest_index]
+
+    history.append(gbest_score)
+
+# Apply optimal threshold
+threshold = int(gbest)
+binary = gray > threshold
+
+# Display results
+plt.figure(figsize=(12, 8))
+
+plt.subplot(2, 2, 1)
+plt.imshow(gray, cmap='gray')
+plt.title("Original Grayscale Image")
+plt.axis("off")
+
+plt.subplot(2, 2, 2)
+plt.hist(gray.ravel(), bins=256, range=(0, 256))
+plt.axvline(threshold, color='red')
+plt.title("Grayscale Histogram")
+
+plt.subplot(2, 2, 3)
+plt.imshow(binary, cmap='gray')
+plt.title("PSO Thresholded Binary Image")
+plt.axis("off")
+
+plt.subplot(2, 2, 4)
+plt.plot(history)
+plt.title("PSO Convergence Graph")
+plt.xlabel("Iterations")
+plt.ylabel("Best Fitness")
+plt.grid()
+
+plt.tight_layout()
+plt.show()
+
+print("Optimal Threshold:", threshold)
+print("Best Fitness Value:", round(gbest_score, 2))
+print("PSO Image Thresholding Completed")
