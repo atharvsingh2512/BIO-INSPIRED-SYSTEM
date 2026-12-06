@@ -1,0 +1,154 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+import math
+
+np.random.seed(12)
+
+# Create synthetic MRI-like image
+h, w = 180, 180
+yy, xx = np.mgrid[-1:1:complex(h), -1:1:complex(w)]
+
+brain = (xx**2 / 0.82**2 + yy**2 / 0.94**2) < 1
+inner = (xx**2 / 0.62**2 + yy**2 / 0.76**2) < 1
+region = ((xx - 0.20)**2 / 0.16**2
+          + (yy + 0.08)**2 / 0.22**2) < 1
+
+img = np.zeros((h, w), dtype=float)
+img[brain] = 65
+img[inner] = 115
+img[region] = 185
+
+img += np.random.normal(0, 11, (h, w))
+img = np.clip(img, 0, 255).astype(np.uint8)
+
+# Fitness function using Otsu variance
+hist = np.bincount(img.ravel(), minlength=256).astype(float)
+prob = hist / hist.sum()
+levels = np.arange(256)
+
+def fitness(threshold):
+    t = int(np.clip(round(threshold), 0, 255))
+
+    w0 = prob[:t+1].sum()
+    w1 = prob[t+1:].sum()
+
+    if w0 == 0 or w1 == 0:
+        return 0
+
+    m0 = (levels[:t+1] * prob[:t+1]).sum() / w0
+    m1 = (levels[t+1:] * prob[t+1:]).sum() / w1
+
+    return w0 * w1 * (m0 - m1)**2
+
+# Cuckoo Search parameters
+n_nests = 18
+max_iter = 60
+pa = 0.25
+beta = 1.5
+alpha = 0.8
+
+# Levy flight calculation
+sigma_u = (
+    math.gamma(1 + beta) * np.sin(np.pi * beta / 2) /
+    (math.gamma((1 + beta) / 2) * beta *
+     2 ** ((beta - 1) / 2))
+) ** (1 / beta)
+
+def levy_flight():
+    u = np.random.normal(0, sigma_u)
+    v = np.random.normal(0, 1)
+    return u / (abs(v)**(1 / beta) + 1e-12)
+
+# Initialize nests
+nests = np.random.uniform(40, 220, n_nests)
+scores = np.array([fitness(x) for x in nests])
+
+best_idx = np.argmax(scores)
+best_nest = nests[best_idx]
+best_score = scores[best_idx]
+
+history = []
+
+# Cuckoo Search algorithm
+for iteration in range(max_iter):
+
+    # Generate new solutions
+    for i in range(n_nests):
+
+        candidate = (
+            nests[i] +
+            alpha * levy_flight() * (nests[i] - best_nest)
+        )
+
+        candidate = np.clip(candidate, 0, 255)
+        candidate_score = fitness(candidate)
+
+        j = np.random.randint(n_nests)
+
+        if candidate_score > scores[j]:
+            nests[j] = candidate
+            scores[j] = candidate_score
+
+    # Abandon some nests
+    abandon = np.random.rand(n_nests) < pa
+
+    nests[abandon] = np.random.uniform(
+        0, 255, abandon.sum()
+    )
+
+    scores[abandon] = np.array([
+        fitness(x) for x in nests[abandon]
+    ])
+
+    # Find best solution
+    best_idx = np.argmax(scores)
+
+    if scores[best_idx] > best_score:
+        best_score = scores[best_idx]
+        best_nest = nests[best_idx]
+
+    history.append(best_score)
+
+# Apply optimal threshold
+threshold = int(round(best_nest))
+segmented = img > threshold
+
+# Display graphs
+fig, axes = plt.subplots(2, 2, figsize=(10, 8))
+
+axes[0, 0].imshow(img, cmap="gray")
+axes[0, 0].set_title("Original MRI Image")
+axes[0, 0].axis("off")
+
+axes[0, 1].hist(img.ravel(), bins=256, range=(0, 256))
+axes[0, 1].axvline(threshold, linestyle="--")
+axes[0, 1].set_title("Image Histogram")
+
+axes[1, 0].imshow(segmented, cmap="gray")
+axes[1, 0].set_title("Segmented Medical Image")
+axes[1, 0].axis("off")
+
+axes[1, 1].plot(history)
+axes[1, 1].set_title("Cuckoo Search Convergence")
+axes[1, 1].set_xlabel("Iterations")
+axes[1, 1].set_ylabel("Best Fitness")
+axes[1, 1].grid()
+
+plt.suptitle("Cuckoo Search Medical Image Segmentation")
+plt.tight_layout()
+
+plt.savefig("Cuckoo_Search_Output.png")
+plt.show()
+
+print("Optimal Threshold:", threshold)
+print("Best Fitness:", round(best_score, 2))
+print("Image Size:", img.shape)
+print("Cuckoo Search Completed Successfully")
+-----------------------------------------------------------------------------------------------
+0UTPUT
+Optimal Threshold: 56
+Best Fitness: 2171.95
+Image Size: (180, 180)
+Cuckoo Search medical image
+segmentation completed.
