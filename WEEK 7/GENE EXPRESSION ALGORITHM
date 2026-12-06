@@ -1,0 +1,231 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Gene Expression Programming
+# Application: Electrical Power Formula Discovery
+
+np.random.seed(7)
+
+# Generate raw data
+n = 200
+
+V = np.random.uniform(100, 240, n)
+I = np.random.uniform(1, 20, n)
+
+# Actual power with small noise
+P = V * I + np.random.normal(0, 3, n)
+
+X = np.column_stack((V, I))
+y = P
+
+# GEP settings
+FUNCTIONS = ["+", "-", "*", "/"]
+TERMINALS = ["V", "I", "1", "2", "5"]
+
+HEAD = 5
+TAIL = 6
+LENGTH = HEAD + TAIL
+
+POPULATION = 100
+GENERATIONS = 80
+
+MUTATION = 0.08
+CROSSOVER = 0.70
+
+# Create chromosome
+def create_gene():
+
+    gene = []
+
+    for i in range(HEAD):
+        gene.append(np.random.choice(
+            FUNCTIONS + TERMINALS))
+
+    for i in range(TAIL):
+        gene.append(np.random.choice(TERMINALS))
+
+    return gene
+
+# Decode chromosome into expression
+def decode(gene):
+
+    pos = [0]
+
+    def build():
+
+        token = gene[pos[0]]
+        pos[0] += 1
+
+        if token in FUNCTIONS:
+            return (token, build(), build())
+
+        return token
+
+    return build()
+
+# Evaluate mathematical expression
+def evaluate(tree, V, I):
+
+    if isinstance(tree, str):
+
+        if tree == "V":
+            return V
+
+        if tree == "I":
+            return I
+
+        return np.full_like(V, float(tree))
+
+    op, left, right = tree
+
+    a = evaluate(left, V, I)
+    b = evaluate(right, V, I)
+
+    with np.errstate(all="ignore"):
+
+        if op == "+":
+            result = a + b
+
+        elif op == "-":
+            result = a - b
+
+        elif op == "*":
+            result = a * b
+
+        else:
+            result = np.where(
+                np.abs(b) < 1e-8, a, a / b)
+
+    return np.nan_to_num(
+        result, nan=1e6, posinf=1e6, neginf=-1e6)
+
+# Prediction
+def predict(gene):
+
+    return evaluate(decode(gene), X[:, 0], X[:, 1])
+
+# Fitness function
+def fitness(gene):
+
+    predicted = np.clip(predict(gene), -1e6, 1e6)
+
+    return np.mean((y - predicted)**2)
+
+# Mutation
+def mutate(gene):
+
+    child = gene.copy()
+
+    for i in range(LENGTH):
+
+        if np.random.rand() < MUTATION:
+
+            if i < HEAD:
+                child[i] = np.random.choice(
+                    FUNCTIONS + TERMINALS)
+            else:
+                child[i] = np.random.choice(TERMINALS)
+
+    return child
+
+# Crossover
+def crossover(p1, p2):
+
+    child = p1.copy()
+
+    if np.random.rand() < CROSSOVER:
+
+        point = np.random.randint(1, LENGTH)
+
+        child[point:] = p2[point:]
+
+    return child
+
+# Selection
+def select(population, scores):
+
+    candidates = np.random.randint(
+        0, len(population), 4)
+
+    winner = candidates[np.argmin(
+        scores[candidates])]
+
+    return population[winner].copy()
+
+# GEP algorithm
+population = [
+    create_gene() for _ in range(POPULATION)
+]
+
+history = []
+
+for generation in range(GENERATIONS):
+
+    scores = np.array([
+        fitness(g) for g in population
+    ])
+
+    best = np.argmin(scores)
+
+    history.append(scores[best])
+
+    new_population = [
+        population[best].copy()
+    ]
+
+    while len(new_population) < POPULATION:
+
+        p1 = select(population, scores)
+        p2 = select(population, scores)
+
+        child = crossover(p1, p2)
+        child = mutate(child)
+
+        new_population.append(child)
+
+    population = new_population
+
+# Best solution
+scores = np.array([
+    fitness(g) for g in population
+])
+
+best_gene = population[np.argmin(scores)]
+
+prediction = predict(best_gene)
+
+print("GEP TRAINING COMPLETED")
+print("Best chromosome:", best_gene)
+print("Discovered formula:", decode(best_gene))
+print("Final MSE:", round(fitness(best_gene), 3))
+
+# Graph 1: Fitness convergence
+plt.figure(figsize=(9, 5))
+
+plt.plot(history, linewidth=2)
+
+plt.xlabel("Generation")
+plt.ylabel("Mean Squared Error")
+
+plt.title("GEP Formula Discovery")
+
+plt.grid()
+plt.show()
+
+# Graph 2: Actual vs predicted
+plt.figure(figsize=(7, 5))
+
+plt.scatter(y, prediction)
+
+low = min(y.min(), prediction.min())
+high = max(y.max(), prediction.max())
+
+plt.plot([low, high], [low, high], "r--")
+
+plt.xlabel("Actual Power")
+plt.ylabel("Predicted Power")
+
+plt.title("GEP Prediction Graph")
+
+plt.grid()
+plt.show()
